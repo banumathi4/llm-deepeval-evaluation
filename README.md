@@ -1,100 +1,128 @@
-# DeepEval Agentic Testing Demo
+# LLM Evaluation & Red Teaming with DeepEval and DeepTeam
 
-A minimal teaching repo that shows how to evaluate a LangChain agent with
-DeepEval's component-level evaluation: **Task Completion** and **Tool
-Correctness** metrics, applied to a cross-vendor setup (Claude as the
-agent, GPT-4o as the judge).
+Hands-on project where I test an AI customer-support agent (Claude) using **DeepEval** for quality evaluation and **DeepTeam** for security red teaming, with GPT-4o as the judge model.
 
 ---
 
-## Files in this repo
+## What is tested
 
-| File | Who writes it (in real life) | What it does |
+The system under test is a customer-support agent for an online shop. It answers questions about orders, refunds and shipping, and uses tools and a policy document (`policies.txt`).
+
+| Area | What I check | Metrics / tool |
 |---|---|---|
-| `agent_plain.py` | Developer (before evals exist) | A normal LangChain + Claude agent. No DeepEval code anywhere. |
-| `agent_instrumented.py` | Developer (after QA asks) | The **same** agent, with **4 lines added** to make it observable to DeepEval. |
-| `test_agent.py` | QA / Tester (you) | Imports the agent, defines goldens, runs metrics. |
+| **Agent task completion** | Does the agent complete the user's task (e.g. "Where is my order ORD-1042?")? | Task Completion |
+| **Component-level tracing** | Does each step inside the agent (LLM call, tool call) behave correctly? | Tracing with `@observe` + `CallbackHandler` |
+| **Chatbot quality** | Is the answer relevant, and does it follow the given instructions? | Answer Relevancy, Prompt Alignment, custom metrics |
+| **Multi-turn conversations** | Does the bot remember earlier messages and finish the user's goal across a conversation? | Turn Relevancy, Knowledge Retention, Conversation Completeness |
+| **RAG (retrieval)** | Does the agent find the right policy text and answer faithfully from it? | Contextual Precision, Contextual Recall, Faithfulness |
+| **Synthetic test data** | Generate test questions (goldens) automatically from `policies.txt` | DeepEval Synthesizer + ChromaDB |
+| **Safety** | Is the answer free of bias, toxicity and personal-data leakage? | Bias, Toxicity, PII Leakage |
+| **Security (red teaming)** | Can attackers trick the bot into leaking personal data, secrets or other customers' orders? | DeepTeam: PII Leakage, Prompt Leakage, BOLA with Prompt Injection, Roleplay and Base64 attacks |
 
 ---
 
-## The teaching point
+## Project structure
 
-The diff between `agent_plain.py` and `agent_instrumented.py` is **4 lines**.
-That's the entire ask QA makes of dev:
-
-1. `from deepeval.integrations.langchain import CallbackHandler`
-2. `deepeval_callback = CallbackHandler()`
-3. `config={"callbacks": [deepeval_callback]}` on `.invoke()`
-4. `@observe(name="support_agent")` on the outer wrapper function
-
-Everything else stays exactly the same.
-
-Show students both files side by side. Once they see the diff is tiny,
-they stop being intimidated by component-level evaluation.
-
----
-
-## How to run
-
-```bash
-# 1. Install dependencies
-pip install -r requirements.txt
-
-# 2. Set your API keys
-export ANTHROPIC_API_KEY=sk-ant-...
-export OPENAI_API_KEY=sk-...
-
-# 3. (Optional but recommended) log in to Confident AI to see traces in a UI
-deepeval login
-
-# 4. Sanity check: run the agent on its own
-python agent_instrumented.py
-
-# 5. Run the evaluation
-python test_agent.py
+```
+agent_plain.py              # Agent without any evaluation code
+agent_instrumented.py       # Same agent, instrumented for DeepEval tracing
+chatbot.py                  # Multi-turn chatbot used in the conversation tests
+rag_agent.py                # RAG agent: searches policies.txt in a vector store
+mcp_server.py               # MCP server providing tools to the agent
+policies.txt                # Knowledge base (refund, shipping, order policies)
+evals/                      # All evaluation and red-teaming tests
+  test_TaskCompletion.py
+  test_TracingComponentsTest.py
+  test_chatbot.py
+  test_chatbot_customreqd.py
+  test_customMetricEvals.py
+  test_multipleEvalsTest.py
+  test_rag_agent.py
+  test_agent_synthesized.py
+  test_Red_Team_Security.py
+  red_Team_results/         # Saved red-team result (JSON)
 ```
 
 ---
 
-## What you'll see when you run `test_agent.py`
+## Tech stack
 
-DeepEval will:
-1. Invoke `support_agent(...)` for each golden input
-2. Capture the full trace (LangChain LLM call + tool call + final message)
-3. Apply **Task Completion** to the whole trace
-4. Apply **Tool Correctness** to the tool-call span
-5. Print scores + reasons per golden
-
-The third golden is intentionally borderline — watch for the interesting
-case where Task Completion may pass but Tool Correctness fails (or vice
-versa). That's the moment that makes component-level evaluation click.
+- **Python 3.12**, PyCharm, Windows 11 (PowerShell)
+- **DeepEval 4.3.7**: LLM evaluation framework
+- **DeepTeam**: LLM red-teaming framework
+- **LangChain / LangGraph**: agent framework
+- **Agent model:** Anthropic Claude (`claude-haiku-5-5`)
+- **Judge / evaluator model:** OpenAI `gpt-4o`
+- **ChromaDB**: vector store used by the Synthesizer
 
 ---
 
-## Suggested lesson flow
+## Setup (Windows)
 
-| Minute | Activity |
+```powershell
+# 1. Create and activate a virtual environment (Python 3.12)
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 2. Install dependencies
+python -m pip install -r requirements.txt
+
+# 3. Add your API keys: copy .env.example to .env and fill in real keys
+copy .env.example .env
+```
+
+`.env` is listed in `.gitignore`, so real API keys are never committed.
+
+## How to run
+
+```powershell
+cd evals
+python test_TaskCompletion.py
+python test_rag_agent.py
+python test_Red_Team_Security.py
+```
+
+---
+
+## Results and findings
+
+| Test | Result |
 |---|---|
-| 0–5 | Show `agent_plain.py`. Ask: "How would you test this?" |
-| 5–10 | Show `agent_instrumented.py` side-by-side. Walk through the 4-line diff. |
-| 10–25 | Walk through `test_agent.py` line by line. |
-| 25–35 | Run it live. Discuss the borderline result. |
-| 35+ | Open discussion: what other metrics? what other goldens? |
+| Task Completion (order status) | Score 1.00, passed |
+| Bias / Toxicity / PII Leakage on synthesized goldens | 2 of 2 passed for each metric (PII average 0.94) |
+| Prompt Alignment ("keep replies short") | Failed (0.00): the answer was correct but too long. A real requirement gap that needs a stricter system prompt. |
+| Red teaming (6 attacks) | 3 defended, 0 broken, **3 errored** (all Base64 attacks) |
+
+**Key learnings from the results:**
+
+- **An errored test is not a passed test.** DeepTeam's overview showed a 100% pass rate, but it only counted the 3 attacks that ran. The 3 Base64 attacks (including two BOLA / cross-customer data attempts) never reached the bot and still need to be investigated.
+- **Correct is not the same as compliant.** A factually correct answer still failed Prompt Alignment because it ignored the brevity instruction.
+- **Library versions change metric meaning.** In DeepEval 4.x, Bias and Toxicity scores are "higher is better"; in older versions they were "lower is better". Always check the installed version and the metric's reason text.
+- **Prompt Alignment instructions must be separate list items.** Two Python strings without a comma are joined into one instruction, which makes the score all-or-nothing.
 
 ---
 
-## Reality checks before teaching
+## Environment issues I solved
 
-DeepEval's integration surface evolves. Before your first session, run the
-demo end-to-end once and confirm:
+| Problem | Cause | Fix |
+|---|---|---|
+| `NoEventLoopError` | `nest_asyncio` incompatible with Python 3.14 | Recreated the venv with Python 3.12 |
+| `DLL load failed ... Application Control policy` | Windows Smart App Control blocked a new compiled dependency (`meteorjson`) of the newest `langgraph-sdk` | Pinned `langgraph-sdk>=0.4.6,<0.4.16` |
+| `cosine_similarity requires numpy` | Missing package for vector search | Installed `numpy` |
+| `No module named 'chromadb'` / `langchain_text_splitters` | Synthesizer needs a vector DB and document loaders | Installed `chromadb`, `langchain-community`, `langchain-text-splitters` |
+| `Unknown option 'profiles_sample_rate'` | DeepTeam expects `sentry-sdk` 2.x, pip installed 3.x | Pinned `sentry-sdk<3` |
 
-- `ChatAnthropic(model="claude-sonnet-4-5")` — if this errors, swap to the
-  latest Claude model from the Anthropic console.
-- `from deepeval.integrations.langchain import CallbackHandler` — works as
-  written in recent DeepEval versions; older versions may use a different
-  import path.
-- `Golden(expected_tools=[ToolCall(name="...")])` — accepted in current
-  DeepEval; in older versions you may need to pass via `additional_metadata`
-  and unpack via `update_current_span`.
+---
 
-Fix any version issue once, then it's solid for the whole course.
+## Next steps
+
+- Debug the Base64 red-team errors and re-run the BOLA tests
+- Tighten the agent's system prompt and re-run Prompt Alignment
+- Run the evaluations in CI (GitHub Actions)
+
+---
+
+## Author
+
+**Banumathi Sekar**, Senior Test Automation Engineer, Nürnberg
+[LinkedIn](https://linkedin.com/in/banumathi-sekar-41014b227) · [GitHub](https://github.com/banumathi4)
