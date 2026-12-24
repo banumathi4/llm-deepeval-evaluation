@@ -1,0 +1,11 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+.deepeval*
+.pytest_cache/
+.idea/
+.DS_Store
+.deepteam/
+.claude/settings.local.json

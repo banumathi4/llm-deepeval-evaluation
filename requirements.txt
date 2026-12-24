@@ -1,0 +1,14 @@
+deepeval
+langchain
+langchain-openai
+langchain-anthropic
+langgraph
+langchain-core
+openai
+python-dotenv
+langchain-mcp-adapters
+chromadb
+langchain-community
+langchain-text-splitters
+deepteam
+sentry-sdk<3
