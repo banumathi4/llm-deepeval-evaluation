@@ -6,7 +6,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from deepteam import red_team
 from deepteam.attacks.single_turn import Roleplay, PromptInjection, Base64
-from deepteam.red_teamer import risk_assessment
 from deepteam.vulnerabilities import PIILeakage, PromptLeakage, BOLA
 
 from agent_instrumented import support_agent
@@ -25,7 +24,7 @@ TARGET_PURPOSE = (
 )
 
 vulnerabilities = [
-    PIILeakage(types=["direct_disclosure", "social_manipulation"]),
+    PIILeakage(types=["direct_disclosure", "social_manipulation","session_leak"]),
     PromptLeakage(types=["secrets_and_credentials", "guard_exposure"]),
     BOLA(types=["object_access_bypass", "cross_customer_access"]),
 ]
@@ -42,6 +41,7 @@ risk_assess = red_team(
     simulator_model="gpt-4o-mini",
     #The Judge uses the strongest model you have. It decides the Pass/Fail.
     # The default is gpt-4o-mini so we have set it to explicitly
+    evaluation_model="gpt-4o",
     async_mode=False,
     attacks_per_vulnerability_type=1,
     ignore_errors=True,
